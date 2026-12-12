@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ConectaPay - Billetera Digital Adaptativa</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter y Lexend -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lexend:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Lexend', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --font-scale: 16px;
+        }
+        html {
+            font-size: var(--font-scale);
+            scroll-behavior: smooth;
+            transition: font-size 0.2s ease;
+        }
+        body {
+            background-color: #F8FAFC;
+            color: #0F172A;
+        }
+        /* Escáner QR animado */
+        @keyframes scan-beam {
+            0%, 100% { top: 12%; }
+            50% { top: 84%; }
+        }
+        .qr-beam {
+            position: absolute;
+            left: 8%;
+            width: 84%;
+            height: 3px;
+            background: #10B981;
+            box-shadow: 0 0 12px #10B981, 0 0 4px #ffffff;
+            animation: scan-beam 2.2s ease-in-out infinite;
+        }
+        /* Pulso para micrófono activo */
+        @keyframes mic-wave {
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.65); }
+            70% { box-shadow: 0 0 0 18px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+        }
+        .mic-listening {
+            animation: mic-wave 1.4s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- =========================================================================
+         BARRA SUPERIOR FIJA (HEADER) CON NAVEGACIÓN DE 3 SEGMENTOS Y ESTADO DE RED
+         ========================================================================= -->
+    <header class="bg-[#1E3A8A] text-white sticky top-0 z-40 shadow-xl border-b border-blue-800">
+        <div class="max-w-7xl mx-auto px-4 py-3.5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                
+                <!-- Logotipo e Identidad Visual ConectaPay -->
+                <div class="flex items-center justify-between">
+                    <a href="#top" onclick="switchSegment('student'); return false;" class="flex items-center gap-3 group">
+                        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 font-extrabold text-xl shadow-md group-hover:scale-105 transition">
+                            <i class="fa-solid fa-bolt"></i>
+                        </div>
+                        <div>
+                            <span class="font-display font-extrabold text-2xl tracking-tight text-white">Conecta<span class="text-emerald-300">Pay</span></span>
+                            <span class="block text-[0.7rem] text-blue-200 font-semibold tracking-wider uppercase">Pagos Adaptativos para Todos</span>
+                        </div>
+                    </a>
+
+                    <!-- Botón Estado de Red (Móvil) -->
+                    <button type="button" onclick="toggleNetworkStatus()" id="net-btn-mobile"
+                        class="lg:hidden flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 transition">
+                        <span id="net-icon-mobile">🟢</span>
+                        <span id="net-label-mobile">En línea</span>
+                    </button>
+                </div>
+
+                <!-- SELECTOR DE PERFIL / SEGMENTO (3 BOTONES GRANDES Y CLAROS) -->
+                <nav aria-label="Selector de Segmento Objetivo" class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-blue-950/70 p-1.5 rounded-2xl border border-blue-700/70">
+                    <button type="button" id="nav-btn-student" onclick="switchSegment('student')"
+                        class="nav-segment-btn flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold transition-all bg-white text-[#1E3A8A] shadow-md">
+                        <span>🎓</span>
+                        <span>Estudiantes</span>
+                    </button>
+                    <button type="button" id="nav-btn-freelancer" onclick="switchSegment('freelancer')"
+                        class="nav-segment-btn flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold transition-all text-blue-100 hover:bg-blue-800/70">
+                        <span>💼</span>
+                        <span>Independientes</span>
+                    </button>
+                    <button type="button" id="nav-btn-senior" onclick="switchSegment('senior')"
+                        class="nav-segment-btn flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold transition-all text-blue-100 hover:bg-blue-800/70">
+                        <span>🗣️</span>
+                        <span>Modo Fácil y Voz</span>
+                    </button>
+                </nav>
+
+                <!-- Botón Estado de Red (Escritorio) -->
+                <div class="hidden lg:flex items-center">
+                    <button type="button" onclick="toggleNetworkStatus()" id="net-btn-desktop"
+                        class="flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 hover:bg-emerald-500/30 transition shadow-sm">
+                        <span id="net-icon-desktop" class="text-sm">🟢</span>
+                        <span id="net-label-desktop">En línea (Simular caída)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Banner Global cuando se simula caída de internet -->
+        <div id="global-offline-banner" style="display: none;" class="bg-[#D97706] text-slate-950 px-4 py-2.5 text-center text-sm font-extrabold flex flex-wrap items-center justify-center gap-3 shadow-inner">
+            <span>⚠️ MODO SIN CONEXIÓN ACTIVO: Los nuevos pagos se guardarán localmente como <u>PENDIENTES</u> hasta que regrese el internet.</span>
+            <button type="button" onclick="toggleNetworkStatus()" class="bg-slate-950 text-white px-3 py-1 rounded-lg text-xs hover:bg-slate-800 transition">
+                Restablecer Conexión Ahora
+            </button>
+        </div>
+    </header>
+
+    <!-- CONTENEDOR DE NOTIFICACIONES FLOTANTES (TOASTS) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- =========================================================================
+         CONTENEDOR PRINCIPAL
+         ========================================================================= -->
+    <main id="top" class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+
+        <!-- Tarjetas de Acceso Directo Rápido entre Segmentos (Siempre accesibles) -->
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-600 uppercase tracking-wider">
+                <i class="fa-solid fa-layer-group text-[#1E3A8A]"></i>
+                <span>Cambio rápido de experiencia ConectaPay:</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="switchSegment('student')" id="pill-student"
+                    class="quick-pill px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-[#1E3A8A] text-white transition">
+                    🎓 Vista Universitaria
+                </button>
+                <button type="button" onclick="switchSegment('freelancer')" id="pill-freelancer"
+                    class="quick-pill px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                    💼 Vista Independiente
+                </button>
+                <button type="button" onclick="switchSegment('senior')" id="pill-senior"
+                    class="quick-pill px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                    🗣️ Vista Modo Fácil y Voz
+                </button>
+            </div>
+        </div>
+
+        <!-- =====================================================================
+             SEGMENTO 1: ESTUDIANTES UNIVERSITARIOS (#view-student)
+             ===================================================================== -->
+        <section id="view-student" style="display: block;" class="space-y-6">
+            
+            <!-- Tarjeta Superior: Saldo Universitario y Acciones Rápidas -->
+            <div class="bg-gradient-to-r from-[#1E3A8A] via-blue-800 to-indigo-700 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div class="space-y-2">
+                    <span class="inline-flex items-center gap-2 bg-white/15 px-3.5 py-1 rounded-full text-xs font-bold text-emerald-300">
+                        🎓 ConectaPay Campus • Perfil Universitario
+                    </span>
+                    <h1 class="text-2xl sm:text-3xl font-display font-extrabold">¡Hola, Camila! Gestiona tus gastos con tu grupo</h1>
+                    <p class="text-blue-100 text-sm max-w-xl">Divide cuentas de salidas o materiales en segundos, paga con código QR en el campus y controla qué alertas quieres recibir.</p>
+                </div>
+
+                <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-5 lg:min-w-[340px]">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-blue-200">Saldo Universitario</span>
+                        <span class="text-xs font-bold bg-emerald-500/20 text-emerald-300 px-2.5 py-0.5 rounded-full">Sin comisiones</span>
+                    </div>
+                    <div class="text-4xl font-display font-extrabold mt-1" id="student-balance-display">$450.00</div>
+                    
+                    <div class="grid grid-cols-3 gap-2 mt-4">
+                        <button type="button" onclick="openQrModal()" class="bg-[#059669] hover:bg-emerald-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs flex flex-col items-center justify-center gap-1 shadow transition">
+                            <i class="fa-solid fa-qrcode text-base"></i>
+                            <span>Pagar QR</span>
+                        </button>
+                        <button type="button" onclick="document.getElementById('split-expense-name').focus()" class="bg-white text-[#1E3A8A] hover:bg-blue-50 font-bold py-2.5 px-2 rounded-xl text-xs flex flex-col items-center justify-center gap-1 shadow transition">
+                            <i class="fa-solid fa-users text-base"></i>
+                            <span>Dividir Cuenta</span>
+                        </button>
+                        <button type="button" onclick="document.getElementById('student-receipts-card').scrollIntoView({behavior:'smooth'})" class="bg-white/15 hover:bg-white/25 text-white font-bold py-2.5 px-2 rounded-xl text-xs flex flex-col items-center justify-center gap-1 transition">
+                            <i class="fa-solid fa-receipt text-base"></i>
+                            <span>Comprobantes</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Columna Izquierda: Dividir Cuentas en Grupos y Enviar a Contactos (7 cols) -->
+                <div class="lg:col-span-7 space-y-6">
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-2xl bg-indigo-100 text-[#1E3A8A] flex items-center justify-center text-xl">
+                                    <i class="fa-solid fa-user-group"></i>
+                                </div>
+                                <div>
+                                    <h2 class="text-lg font-display font-bold text-slate-900">Dividir Cuenta en Grupo</h2>
+                                    <p class="text-xs text-slate-500">Calcula cuánto le toca a cada contacto y envía el cobro</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nombre del gasto</label>
+                                    <input type="text" id="split-expense-name" value="Pizza y bebidas post-examen" placeholder="Ej. Pizza y bebidas"
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:border-[#1E3A8A] outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Monto Total ($)</label>
+                                    <input type="number" id="split-total-amount" value="60.00" min="1" step="0.50" oninput="recalculateGroupSplit()"
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-extrabold text-slate-900 focus:border-[#1E3A8A] outline-none">
+                                </div>
+                            </div>
+
+                            <!-- Selector de Modo de División -->
+                            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                                <span class="text-xs font-bold text-slate-700 uppercase">Tipo de división:</span>
+                                <div class="flex bg-slate-200 p-1 rounded-xl text-xs font-bold">
+                                    <button type="button" id="btn-mode-equal" onclick="changeSplitMode('equal')" class="px-3.5 py-1.5 rounded-lg bg-white text-[#1E3A8A] shadow-sm transition">
+                                        Partes iguales
+                                    </button>
+                                    <button type="button" id="btn-mode-custom" onclick="changeSplitMode('custom')" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+                                        Montos personalizados
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Lista de Contactos Universitarios -->
+                            <div>
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+                                    <span class="text-xs font-bold text-slate-700 uppercase">Contactos seleccionados (<span id="group-selected-count">4</span>)</span>
+                                    <div class="flex gap-1.5">
+                                        <input type="text" id="add-contact-input" placeholder="Añadir contacto..." class="px-3 py-1.5 text-xs border border-slate-300 rounded-xl outline-none focus:border-[#1E3A8A]">
+                                        <button type="button" onclick="addStudentContact()" class="bg-[#1E3A8A] hover:bg-blue-800 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition">
+                                            + Añadir
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="student-contacts-list" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                    <!-- Renderizado dinámico por JS -->
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <span class="text-xs text-slate-500">Suma asignada:</span>
+                                    <strong id="split-sum-label" class="text-base font-extrabold text-slate-900 ml-1">$60.00</strong>
+                                    <span id="split-mismatch-alert" style="display: none;" class="block text-xs font-bold text-rose-600">⚠️ La suma no coincide con el monto total</span>
+                                </div>
+                                <button type="button" onclick="createGroupCharge()"
+                                    class="bg-[#1E3A8A] hover:bg-blue-800 text-white font-extrabold py-3 px-5 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-sm">
+                                    <i class="fa-solid fa-paper-plane"></i> Enviar solicitud de cobro a contactos
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cuentas Grupales Enviadas (Seguimiento de pagos y recordatorios) -->
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+                        <h3 class="text-base font-display font-bold text-slate-900 mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-list-check text-[#1E3A8A]"></i> Cuentas Grupales Activas
+                        </h3>
+                        <div id="student-groups-history" class="space-y-3">
+                            <!-- Renderizado dinámico por JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: QR, Confirmaciones de Pago y Notificaciones (5 cols) -->
+                <div class="lg:col-span-5 space-y-6">
+                    
+                    <!-- Módulo de Pago Rápido QR -->
+                    <div class="bg-slate-900 text-white rounded-3xl p-6 shadow-md">
+                        <div class="flex items-center justify-between gap-4">
+                            <div>
+                                <span class="text-emerald-400 text-xs font-extrabold uppercase tracking-wider">Escáner Rápido</span>
+                                <h3 class="text-xl font-display font-bold mt-1">Pago con Código QR</h3>
+                                <p class="text-slate-300 text-xs mt-1">Paga en cafeterías, copisterías o transfiere a amigos escaneando su QR.</p>
+                                <button type="button" onclick="openQrModal()" class="mt-4 bg-[#059669] hover:bg-emerald-500 text-white font-bold px-4 py-2.5 rounded-xl text-sm inline-flex items-center gap-2 shadow transition">
+                                    <i class="fa-solid fa-qrcode"></i> Abrir Simulador QR
+                                </button>
+                            </div>
+                            <div class="w-24 h-24 bg-white rounded-2xl p-2 flex items-center justify-center text-slate-900 flex-shrink-0">
+                                <i class="fa-solid fa-qrcode text-6xl"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Confirmaciones de Pago Detalladas -->
+                    <div id="student-receipts-card" class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-base font-display font-bold text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-circle-check text-[#059669]"></i> Confirmaciones de Pago
+                            </h3>
+                            <span class="text-[0.7rem] font-semibold text-slate-500">Clic para ver recibo</span>
+                        </div>
+                        <div id="student-receipts-container" class="space-y-2.5">
+                            <!-- Renderizado por JS -->
+                        </div>
+                    </div>
+
+                    <!-- Preferencias de Notificaciones -->
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-1">
+                            <h3 class="text-base font-display font-bold text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-bell text-[#D97706]"></i> Preferencias de Notificaciones
+                            </h3>
+                            <button type="button" onclick="testStudentToast()" class="text-xs font-bold text-[#1E3A8A] bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition">
+                                Probar alerta
+                            </button>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-4">Activa o desactiva qué avisos quieres recibir</p>
+
+                        <div class="space-y-3">
+                            <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+                                <div class="pr-2">
+                                    <span class="text-sm font-bold text-slate-800 block">Confirmaciones de pago instantáneas</span>
+                                    <span class="text-xs text-slate-500">Comprobante con nombre y monto al pagar</span>
+                                </div>
+                                <input type="checkbox" id="pref-confirm" checked onchange="togglePreference('Confirmaciones de pago instantáneas', this.checked)" class="w-5 h-5 accent-[#1E3A8A] rounded cursor-pointer">
+                            </label>
+
+                            <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+                                <div class="pr-2">
+                                    <span class="text-sm font-bold text-slate-800 block">Recordatorios de deudas grupales</span>
+                                    <span class="text-xs text-slate-500">Avisar cuando un compañero salda su cuota</span>
+                                </div>
+                                <input type="checkbox" id="pref-group" checked onchange="togglePreference('Recordatorios de deudas grupales', this.checked)" class="w-5 h-5 accent-[#1E3A8A] rounded cursor-pointer">
+                            </label>
+
+                            <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+                                <div class="pr-2">
+                                    <span class="text-sm font-bold text-slate-800 block">Ofertas y descuentos estudiantiles</span>
+                                    <span class="text-xs text-slate-500">Promociones en cafeterías y librerías</span>
+                                </div>
+                                <input type="checkbox" id="pref-offers" onchange="togglePreference('Ofertas y descuentos estudiantiles', this.checked)" class="w-5 h-5 accent-[#1E3A8A] rounded cursor-pointer">
+                            </label>
+
+                            <label class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+                                <div class="pr-2">
+                                    <span class="text-sm font-bold text-slate-800 block">Alertas de saldo bajo</span>
+                                    <span class="text-xs text-slate-500">Notificar si tu saldo baja de $50.00</span>
+                                </div>
+                                <input type="checkbox" id="pref-low" checked onchange="togglePreference('Alertas de saldo bajo', this.checked)" class="w-5 h-5 accent-[#1E3A8A] rounded cursor-pointer">
+                            </label>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             SEGMENTO 2: TRABAJADORES INDEPENDIENTES (#view-freelancer)
+             ===================================================================== -->
+        <section id="view-freelancer" style="display: none;" class="space-y-6">
+            
+            <!-- Encabezado Ejecutivo y Botones de Acción -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                <div>
+                    <span class="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 text-xs font-extrabold px-3 py-1 rounded-full mb-1.5">
+                        💼 ConectaPay Pro • Trabajadores Independientes
+                    </span>
+                    <h1 class="text-2xl sm:text-3xl font-display font-extrabold text-slate-900">Panel Financiero — Diego Mendoza</h1>
+                    <p class="text-sm text-slate-500">Control transparente de pagos de clientes, gastos por categoría y alertas de ahorro.</p>
+                </div>
+                <div class="flex flex-wrap gap-2.5">
+                    <button type="button" onclick="openDepositModal()" class="bg-[#059669] hover:bg-emerald-700 text-white font-extrabold px-4 py-3 rounded-xl text-sm shadow-sm flex items-center gap-2 transition">
+                        <i class="fa-solid fa-plus"></i> Registrar / Simular Nuevo Depósito
+                    </button>
+                    <button type="button" onclick="openExpenseModal()" class="bg-[#1E3A8A] hover:bg-blue-800 text-white font-extrabold px-4 py-3 rounded-xl text-sm shadow-sm flex items-center gap-2 transition">
+                        <i class="fa-solid fa-receipt"></i> Registrar Gasto
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4 Tarjetas Ejecutivas de Saldo -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-[#1E3A8A] text-white rounded-3xl p-5 shadow-md">
+                    <div class="flex items-center justify-between text-blue-200 text-xs font-bold uppercase">
+                        <span>Saldo Total Disponible</span>
+                        <i class="fa-solid fa-wallet text-emerald-300 text-base"></i>
+                    </div>
+                    <div class="text-3xl font-display font-extrabold mt-2" id="kpi-net-balance">$2,480.00</div>
+                    <span class="inline-block mt-2 text-xs text-emerald-300 font-semibold">Disponible para retiro o inversión</span>
+                </div>
+
+                <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 text-xs font-bold uppercase">
+                        <span>Ingresos del Mes</span>
+                        <span class="w-8 h-8 rounded-xl bg-emerald-100 text-[#059669] flex items-center justify-center"><i class="fa-solid fa-arrow-down"></i></span>
+                    </div>
+                    <div class="text-2xl font-display font-extrabold text-slate-900 mt-2" id="kpi-total-income">$3,450.00</div>
+                    <span class="block mt-2 text-xs text-slate-500" id="kpi-deposit-count">4 depósitos de clientes</span>
+                </div>
+
+                <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 text-xs font-bold uppercase">
+                        <span>Gastos del Mes</span>
+                        <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center"><i class="fa-solid fa-arrow-up"></i></span>
+                    </div>
+                    <div class="text-2xl font-display font-extrabold text-slate-900 mt-2" id="kpi-total-expense">$970.00</div>
+                    <span class="block mt-2 text-xs text-slate-500" id="kpi-expense-ratio">28.1% de los ingresos</span>
+                </div>
+
+                <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm">
+                    <div class="flex items-center justify-between text-slate-500 text-xs font-bold uppercase">
+                        <span>Meta de Ahorro Mensual</span>
+                        <span class="text-xs font-extrabold text-[#059669]" id="kpi-savings-pct">82%</span>
+                    </div>
+                    <div class="text-2xl font-display font-extrabold text-slate-900 mt-2" id="kpi-savings-amount">$820.00 <span class="text-xs font-normal text-slate-400">/ $1,000</span></div>
+                    <div class="w-full bg-slate-200 h-2.5 rounded-full mt-3 overflow-hidden">
+                        <div id="kpi-savings-bar" class="bg-[#059669] h-full rounded-full transition-all duration-500" style="width: 82%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Columna Izquierda: Historial de Depósitos (Quién y de cuánto) + Alertas (7 cols) -->
+                <div class="lg:col-span-7 space-y-6">
+                    
+                    <!-- Historial Detallado de Depósitos Recibidos -->
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h2 class="text-lg font-display font-bold text-slate-900 flex items-center gap-2">
+                                    <i class="fa-solid fa-hand-holding-dollar text-[#059669]"></i> Depósitos Recibidos (Quién y de Cuánto)
+                                </h2>
+                                <p class="text-xs text-slate-500">Identifica exactamente qué cliente te depositó, por qué proyecto y el monto</p>
+                            </div>
+                            <input type="text" id="freelancer-search" oninput="renderFreelancerDeposits()" placeholder="Filtrar por cliente..."
+                                class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-[#1E3A8A] sm:w-44">
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-[0.7rem] font-extrabold uppercase text-slate-500">
+                                        <th class="py-3 px-2">Cliente / Remitente</th>
+                                        <th class="py-3 px-2">Concepto / Proyecto</th>
+                                        <th class="py-3 px-2">Fecha</th>
+                                        <th class="py-3 px-2 text-right">Monto</th>
+                                        <th class="py-3 px-2 text-center">Estado</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="freelancer-deposits-tbody" class="divide-y divide-slate-100 text-sm">
+                                    <!-- Renderizado dinámico por JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Recomendaciones y Alertas Financieras Inteligentes -->
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-lg font-display font-bold text-slate-900 flex items-center gap-2">
+                                <i class="fa-solid fa-lightbulb text-[#D97706]"></i> Recomendaciones y Alertas Financieras
+                            </h2>
+                            <span class="text-xs font-extrabold bg-amber-100 text-amber-900 px-3 py-1 rounded-full">Análisis en tiempo real</span>
+                        </div>
+                        <div id="freelancer-alerts-container" class="space-y-3">
+                            <!-- Renderizado dinámico según gastos e ingresos -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: División de Gastos por Categoría con Canvas Nativo (5 cols) -->
+                <div class="lg:col-span-5">
+                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200">
+                        <h2 class="text-lg font-display font-bold text-slate-900 mb-1">División de Gastos por Categoría</h2>
+                        <p class="text-xs text-slate-500 mb-4">Visualización en tiempo real de tus egresos</p>
+
+                        <!-- Canvas Nativo para Gráfico Circular -->
+                        <div class="flex flex-col items-center justify-center my-2">
+                            <canvas id="freelancer-expense-canvas" width="240" height="240" class="max-w-full"></canvas>
+                        </div>
+
+                        <!-- Barras de Progreso Detalladas por Categoría -->
+                        <div id="freelancer-categories-list" class="space-y-3 mt-4">
+                            <!-- Renderizado dinámico por JS -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             SEGMENTO 3: ADULTOS CON POCA EXPERIENCIA DIGITAL (#view-senior)
+             ===================================================================== -->
+        <section id="view-senior" style="display: none;" class="space-y-6">
+            
+            <!-- BARRA DE ACCESIBILIDAD VISUAL INMEDIATA (TAMAÑO DE TEXTO AJUSTABLE) -->
+            <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border-2 border-[#1E3A8A]">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-12 h-12 rounded-2xl bg-blue-100 text-[#1E3A8A] flex items-center justify-center text-2xl flex-shrink-0">
+                            <i class="fa-solid fa-eye"></i>
+                        </div>
+                        <div>
+                            <span class="text-xs font-extrabold uppercase text-[#1E3A8A]">Accesibilidad Visual</span>
+                            <h2 class="text-xl font-display font-extrabold text-slate-900">Elige el tamaño de letra más cómodo</h2>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button type="button" onclick="setGlobalFontScale('16px', this)"
+                            class="scale-selector-btn px-5 py-3 rounded-2xl font-extrabold border-2 border-[#1E3A8A] bg-[#1E3A8A] text-white text-sm transition">
+                            A Normal
+                        </button>
+                        <button type="button" onclick="setGlobalFontScale('19px', this)"
+                            class="scale-selector-btn px-5 py-3 rounded-2xl font-extrabold border-2 border-slate-300 bg-white text-slate-900 hover:border-[#1E3A8A] text-base transition">
+                            A+ Grande
+                        </button>
+                        <button type="button" onclick="setGlobalFontScale('22px', this)"
+                            class="scale-selector-btn px-5 py-3 rounded-2xl font-extrabold border-2 border-slate-300 bg-white text-slate-900 hover:border-[#1E3A8A] text-lg transition">
+                            A++ Muy Grande
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ASISTENTE DE CONFIGURACIÓN GUIADA (WIZARD DE 3 PASOS) -->
+            <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-3xl p-6 sm:p-8 border-2 border-blue-300 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                        <span class="bg-[#1E3A8A] text-white text-xs font-extrabold px-3 py-1 rounded-full uppercase">Configuración Guiada Paso a Paso</span>
+                        <h2 class="text-2xl font-display font-extrabold text-slate-900 mt-2">Asistente de Seguridad ConectaPay</h2>
+                    </div>
+                    <span id="senior-wizard-badge" class="text-sm font-extrabold text-[#1E3A8A] bg-white px-4 py-2 rounded-xl border border-blue-200">
+                        Paso 1 de 3
+                    </span>
+                </div>
+
+                <!-- Barra de progreso -->
+                <div class="w-full bg-blue-200 h-3.5 rounded-full mb-5 overflow-hidden">
+                    <div id="senior-wizard-progress" class="bg-[#1E3A8A] h-full transition-all duration-300" style="width: 33.3%"></div>
+                </div>
+
+                <!-- Contenido dinámico del Paso -->
+                <div id="senior-wizard-body" class="bg-white rounded-2xl p-6 border border-blue-200 shadow-sm">
+                    <!-- Renderizado dinámico por JS -->
+                </div>
+            </div>
+
+            <!-- PANEL PRINCIPAL ACCESIBLE: SALDO, VOZ Y ESTADO DE OPERACIONES -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Columna Izquierda: Saldo + Interacción Multimodal por Voz (6 cols) -->
+                <div class="lg:col-span-6 space-y-6">
+                    
+                    <!-- Saldo Claro con Lectura en Voz Alta -->
+                    <div class="bg-[#1E3A8A] text-white rounded-3xl p-6 sm:p-8 shadow-lg">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-base font-bold text-blue-100">Dinero disponible en tu cuenta:</span>
+                            <button type="button" onclick="speakSeniorMessage('Tu saldo disponible en ConectaPay es de ' + seniorAccountBalance.toFixed(2) + ' dólares.')"
+                                class="bg-white text-[#1E3A8A] hover:bg-blue-50 px-4 py-2.5 rounded-xl text-sm font-extrabold flex items-center gap-2 shadow transition">
+                                <i class="fa-solid fa-volume-high text-[#059669]"></i> Escuchar Saldo
+                            </button>
+                        </div>
+                        <div class="text-4xl sm:text-5xl font-display font-extrabold text-emerald-300 my-4" id="senior-saldo-text">
+                            $850.00
+                        </div>
+                        <div class="bg-blue-950/60 p-3.5 rounded-2xl text-sm text-blue-100 flex items-center gap-2.5">
+                            <i class="fa-solid fa-shield-halved text-emerald-400 text-lg"></i>
+                            <span>Contacto de confianza activo: <strong id="senior-trusted-display" class="text-white">Hija - María</strong></span>
+                        </div>
+                    </div>
+
+                    <!-- MÓDULO MULTIMODAL: COMANDOS DE VOZ (WEB SPEECH API + BOTONES 1 CLIC) -->
+                    <div class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-slate-200 shadow-sm text-center space-y-4">
+                        <span class="inline-flex items-center gap-2 bg-purple-100 text-purple-900 px-4 py-1.5 rounded-full text-sm font-extrabold">
+                            🗣️ Control por Voz Multimodal
+                        </span>
+                        <h3 class="text-2xl font-display font-extrabold text-slate-900">Usa ConectaPay hablando</h3>
+                        <p class="text-slate-600 text-base">Presiona el botón del micrófono y di lo que deseas hacer, o toca uno de los ejemplos de abajo.</p>
+
+                        <!-- Botón Gigante de Micrófono -->
+                        <div class="py-2 flex flex-col items-center gap-3">
+                            <button type="button" id="senior-mic-button" onclick="startSeniorVoiceRecognition()"
+                                class="px-8 py-5 rounded-3xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-lg shadow-xl flex items-center gap-3 transition transform active:scale-95">
+                                <span class="text-2xl">🎙️</span>
+                                <span>Presionar y Hablar</span>
+                            </button>
+                        </div>
+
+                        <!-- Cuadro de Respuesta Visual y Auditiva -->
+                        <div id="senior-voice-feedback" class="bg-slate-100 border-2 border-slate-200 rounded-2xl p-4 text-left text-base font-semibold text-slate-800">
+                            Aquí aparecerá lo que digas y la respuesta hablada de ConectaPay.
+                        </div>
+
+                        <!-- Botones de Comandos de Voz de 1 Clic -->
+                        <div class="pt-2 text-left">
+                            <span class="block text-xs font-extrabold uppercase text-slate-500 mb-2.5">Prueba rápida de comandos de voz (1 clic):</span>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <button type="button" onclick="handleVoiceCommand('Consultar mi saldo')"
+                                    class="p-3.5 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-950 font-extrabold text-sm text-left flex items-center gap-2 transition">
+                                    <span>🔊</span> <span>Decir: "Consultar mi saldo"</span>
+                                </button>
+                                <button type="button" onclick="handleVoiceCommand('Pagar 50 a María')"
+                                    class="p-3.5 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-950 font-extrabold text-sm text-left flex items-center gap-2 transition">
+                                    <span>🔊</span> <span>Decir: "Pagar 50 a María"</span>
+                                </button>
+                                <button type="button" onclick="handleVoiceCommand('Pagar luz')"
+                                    class="p-3.5 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-950 font-extrabold text-sm text-left flex items-center gap-2 transition">
+                                    <span>🔊</span> <span>Decir: "Pagar luz"</span>
+                                </button>
+                                <button type="button" onclick="handleVoiceCommand('Ver estado de mis pagos')"
+                                    class="p-3.5 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-950 font-extrabold text-sm text-left flex items-center gap-2 transition">
+                                    <span>🔊</span> <span>Decir: "Ver estado de mis pagos"</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha: Envío Sencillo + Estado Claro de Operaciones (6 cols) -->
+                <div class="lg:col-span-6 space-y-6">
+                    
+                    <!-- Formulario Súper Simple de Envío -->
+                    <div class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-slate-200 shadow-sm">
+                        <h3 class="text-xl font-display font-extrabold text-slate-900 mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-paper-plane text-[#1E3A8A]"></i> Enviar Dinero Fácilmente
+                        </h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-base font-extrabold text-slate-800 mb-1.5">1. Elige a quién enviar dinero:</label>
+                                <select id="senior-send-recipient" class="w-full p-4 rounded-2xl border-2 border-slate-300 text-base font-extrabold text-slate-900 bg-white focus:border-[#1E3A8A] outline-none">
+                                    <option value="Hija - María">Hija - María (Contacto de Confianza)</option>
+                                    <option value="Hijo - Carlos">Hijo - Carlos (Contacto de Confianza)</option>
+                                    <option value="Farmacia Salud">Farmacia Salud</option>
+                                    <option value="Recibo de Luz">Recibo de Luz</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-base font-extrabold text-slate-800 mb-1.5">2. Escribe el monto a enviar ($):</label>
+                                <input type="number" id="senior-send-amount" value="50.00" min="1" step="1"
+                                    class="w-full p-4 rounded-2xl border-2 border-slate-300 text-2xl font-extrabold text-slate-900 focus:border-[#1E3A8A] outline-none">
+                            </div>
+                            <button type="button" onclick="submitSeniorTransfer()"
+                                class="w-full bg-[#059669] hover:bg-emerald-700 text-white font-extrabold py-4 px-6 rounded-2xl text-lg shadow-lg flex items-center justify-center gap-3 transition">
+                                <i class="fa-solid fa-circle-check text-2xl"></i> Confirmar Envío
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- ESTADO CLARO DE MIS PAGOS (SEMÁFORO PAGADO vs PENDIENTE POR CONEXIÓN) -->
+                    <div class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-slate-200 shadow-sm">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div>
+                                <h3 class="text-xl font-display font-extrabold text-slate-900">Estado de mis Pagos</h3>
+                                <p class="text-sm text-slate-600">Verifica con claridad si tu pago llegó o está esperando internet</p>
+                            </div>
+                            <button type="button" onclick="toggleNetworkStatus()" id="senior-offline-toggle"
+                                class="px-4 py-2.5 rounded-xl text-xs font-extrabold bg-amber-100 text-amber-950 border-2 border-amber-400 hover:bg-amber-200 transition">
+                                📡 Simular sin conexión
+                            </button>
+                        </div>
+
+                        <div id="senior-payments-status-list" class="space-y-4">
+                            <!-- Renderizado dinámico por JS -->
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- PIE DE PÁGINA -->
+    <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 py-6 mt-12">
+        <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+            <div class="flex items-center gap-2">
+                <span class="font-display font-extrabold text-base text-white">Conecta<span class="text-emerald-400">Pay</span></span>
+                <span>• Billetera Digital Inclusiva</span>
+            </div>
+            <p class="text-center sm:text-right">© 2026 ConectaPay. Diseñado para Estudiantes Universitarios, Trabajadores Independientes y Adultos Mayores.</p>
+        </div>
+    </footer>
+
+    <!-- =========================================================================
+         MODALES INTERACTIVOS
+         ========================================================================= -->
+
+    <!-- MODAL 1: ESCÁNER QR (SEGMENTO UNIVERSITARIO) -->
+    <div id="modal-qr" style="display: none;" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-display font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-qrcode text-[#1E3A8A]"></i> Escanear QR para Pagar
+                </h3>
+                <button type="button" onclick="closeQrModal()" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="relative bg-slate-900 rounded-2xl h-44 flex flex-col items-center justify-center overflow-hidden mb-4 border-2 border-emerald-400">
+                <div class="qr-beam"></div>
+                <i class="fa-solid fa-qrcode text-white/90 text-7xl"></i>
+                <span class="text-xs text-emerald-300 font-bold mt-2 bg-slate-950/80 px-3 py-1 rounded-full">Código QR detectado</span>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Comercio / Destinatario</label>
+                    <select id="qr-preset-select" onchange="onQrPresetChange()" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 outline-none">
+                        <option value="Cafetería Campus Central|12.50">Cafetería Campus Central ($12.50)</option>
+                        <option value="Copistería UniPrint|4.80">Copistería UniPrint ($4.80)</option>
+                        <option value="Ana Sofía (Compañera)|15.00">Ana Sofía - Compañera ($15.00)</option>
+                        <option value="Comercio Libre Campus|0">Otro comercio (Monto libre)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Monto a pagar ($)</label>
+                    <input type="number" id="qr-amount-input" value="12.50" min="0.50" step="0.10"
+                        class="w-full p-3 rounded-xl border border-slate-300 text-xl font-extrabold text-slate-900 outline-none focus:border-[#1E3A8A]">
+                </div>
+                <button type="button" onclick="executeQrPayment()" class="w-full bg-[#059669] hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-xl shadow-md transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-circle-check"></i> Confirmar Pago QR
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: COMPROBANTE DE PAGO DETALLADO -->
+    <div id="modal-receipt" style="display: none;" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 text-center">
+            <div id="receipt-status-badge" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 mb-2">
+                ✅ PAGADO Y CONFIRMADO
+            </div>
+            <div class="text-4xl font-display font-extrabold text-slate-900 my-2" id="receipt-amount-big">$12.50</div>
+            <p class="text-xs text-slate-500">Comprobante Digital ConectaPay</p>
+
+            <div class="bg-slate-50 rounded-2xl p-4 my-4 text-left space-y-2.5 border border-slate-200 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-slate-500">Destinatario:</span>
+                    <strong class="text-slate-900" id="receipt-recipient-name">Cafetería Campus Central</strong>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500">Monto exacto:</span>
+                    <strong class="text-[#059669]" id="receipt-amount-row">$12.50</strong>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500">Método:</span>
+                    <span class="font-semibold text-slate-800" id="receipt-method-row">Pago QR</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500">Fecha y hora:</span>
+                    <span class="font-semibold text-slate-800" id="receipt-date-row">12 Dic 2026, 12:33 PM</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500">ID de operación:</span>
+                    <span class="font-mono text-xs bg-slate-200 px-2 py-0.5 rounded font-bold text-slate-800" id="receipt-id-row">CP-948210</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <button type="button" onclick="shareReceiptAction()" class="bg-blue-50 hover:bg-blue-100 text-[#1E3A8A] font-extrabold py-3 rounded-xl text-sm transition">
+                    <i class="fa-solid fa-share-nodes"></i> Compartir Recibo
+                </button>
+                <button type="button" onclick="closeReceiptModal()" class="bg-[#1E3A8A] hover:bg-blue-800 text-white font-extrabold py-3 rounded-xl text-sm transition">
+                    Cerrar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: REGISTRAR NUEVO DEPÓSITO (INDEPENDIENTES) -->
+    <div id="modal-deposit" style="display: none;" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-display font-extrabold text-slate-900">Registrar / Simular Depósito</h3>
+                <button type="button" onclick="closeDepositModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nombre del Cliente / Remitente</label>
+                    <input type="text" id="dep-client-input" value="Estudio Creativo Nexo S.A." class="w-full p-3 rounded-xl border border-slate-300 text-sm font-bold outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Concepto / Proyecto</label>
+                    <input type="text" id="dep-concept-input" value="Diseño Web Corporativo" class="w-full p-3 rounded-xl border border-slate-300 text-sm outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Monto Recibido ($)</label>
+                    <input type="number" id="dep-amount-input" value="650.00" min="1" step="10" class="w-full p-3 rounded-xl border border-slate-300 text-lg font-extrabold outline-none">
+                </div>
+                <button type="button" onclick="saveNewDeposit()" class="w-full bg-[#059669] hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-xl shadow transition">
+                    Confirmar Ingreso de Depósito
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: REGISTRAR NUEVO GASTO (INDEPENDIENTES) -->
+    <div id="modal-expense" style="display: none;" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-display font-extrabold text-slate-900">Registrar Nuevo Gasto</h3>
+                <button type="button" onclick="closeExpenseModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Categoría</label>
+                    <select id="exp-category-select" class="w-full p-3 rounded-xl border border-slate-300 text-sm font-bold outline-none">
+                        <option value="Comida">Comida</option>
+                        <option value="Entretenimiento">Entretenimiento</option>
+                        <option value="Herramientas / Trabajo">Herramientas / Trabajo</option>
+                        <option value="Transporte">Transporte</option>
+                        <option value="Servicios">Servicios</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Concepto</label>
+                    <input type="text" id="exp-concept-input" placeholder="Ej. Almuerzo / Licencia software" class="w-full p-3 rounded-xl border border-slate-300 text-sm outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Monto ($)</label>
+                    <input type="number" id="exp-amount-input" value="85.00" min="1" step="5" class="w-full p-3 rounded-xl border border-slate-300 text-lg font-extrabold outline-none">
+                </div>
+                <button type="button" onclick="saveNewExpense()" class="w-full bg-[#1E3A8A] hover:bg-blue-800 text-white font-extrabold py-3.5 rounded-xl shadow transition">
+                    Guardar Gasto
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         JAVASCRIPT COMPLETO Y LIBRE DE ERRORES
+         ========================================================================= -->
+    <script>
+        // =====================================================================
+        // 1. ESTADO GLOBAL DE CONECTAPAY
+        // =====================================================================
+        let isOnline = true;
+        let activeSegment = 'student';
+
+        // Estado Segmento 1: Estudiantes Universitarios
+        let studentBalance = 450.00;
+        let currentSplitMode = 'equal';
+        let studentContacts = [
+            { id: 1, name: 'Camila V. (Tú)', selected: true, amount: 15.00, isSelf: true },
+            { id: 2, name: 'Ana Sofía', selected: true, amount: 15.00, isSelf: false },
+            { id: 3, name: 'Mateo R.', selected: true, amount: 15.00, isSelf: false },
+            { id: 4, name: 'Diego L.', selected: true, amount: 15.00, isSelf: false }
+        ];
+        let studentGroups = [
+            {
+                id: 501,
+                title: 'Fotocopias e impresiones taller',
+                total: 24.00,
+                members: [
+                    { name: 'Ana Sofía', amount: 8.00, paid: true },
+                    { name: 'Mateo R.', amount: 8.00, paid: false },
+                    { name: 'Diego L.', amount: 8.00, paid: false }
+                ]
+            }
+        ];
+        let studentReceipts = [
+            { id: 'CP-810294', recipient: 'Cafetería Campus Central', amount: 12.50, method: 'Pago QR', date: 'Hoy, 10:20 AM', status: 'PAGADO' },
+            { id: 'CP-809941', recipient: 'Ana Sofía', amount: 15.00, method: 'Transferencia Grupo', date: 'Ayer, 06:15 PM', status: 'PAGADO' }
+        ];
+
+        // Estado Segmento 2: Trabajadores Independientes
+        let freelancerDeposits = [
+            { id: 1, sender: 'Agencia Digital Horizonte', concept: 'Diseño UX/UI App Móvil', amount: 1450.00, date: '11 Dic 2026', status: 'Recibido' },
+            { id: 2, sender: 'Consultora Legal Vega', concept: 'Desarrollo Web Corporativo', amount: 950.00, date: '08 Dic 2026', status: 'Recibido' },
+            { id: 3, sender: 'Startup NovaTech', concept: 'Auditoría de Accesibilidad', amount: 600.00, date: '04 Dic 2026', status: 'Recibido' },
+            { id: 4, sender: 'Carlos Huamán', concept: 'Asesoría E-commerce', amount: 450.00, date: '01 Dic 2026', status: 'Recibido' }
+        ];
+        let freelancerExpenses = [
+            { category: 'Comida', amount: 340.00, color: '#D97706' },
+            { category: 'Entretenimiento', amount: 180.00, color: '#EC4899' },
+            { category: 'Herramientas / Trabajo', amount: 220.00, color: '#1E3A8A' },
+            { category: 'Transporte', amount: 110.00, color: '#8B5CF6' },
+            { category: 'Servicios', amount: 120.00, color: '#059669' }
+        ];
+        const monthlySavingsGoal = 1000.00;
+
+        // Estado Segmento 3: Adultos con Poca Experiencia
+        let seniorAccountBalance = 850.00;
+        let seniorWizardStep = 1;
+        let seniorTrustedContact = 'Hija - María';
+        let seniorMaxLimit = 300;
+        let seniorPayments = [
+            { id: 'OP-301', recipient: 'Recibo de Luz', amount: 48.00, date: '10 Dic 2026, 09:40 AM', status: 'PAGADO' },
+            { id: 'OP-302', recipient: 'Farmacia Salud', amount: 32.50, date: '06 Dic 2026, 04:15 PM', status: 'PAGADO' }
+        ];
+
+        // =====================================================================
+        // 2. NAVEGACIÓN INFALIBLE ENTRE LOS 3 SEGMENTOS
+        // =====================================================================
+        function switchSegment(segmentId) {
+            activeSegment = segmentId;
+            const segments = ['student', 'freelancer', 'senior'];
+
+            segments.forEach(seg => {
+                const viewEl = document.getElementById('view-' + seg);
+                const navBtn = document.getElementById('nav-btn-' + seg);
+                const pillBtn = document.getElementById('pill-' + seg);
+
+                if (seg === segmentId) {
+                    if (viewEl) viewEl.style.display = 'block';
+                    if (navBtn) {
+                        navBtn.className = 'nav-segment-btn flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold transition-all bg-white text-[#1E3A8A] shadow-md';
+                    }
+                    if (pillBtn) {
+                        pillBtn.className = 'quick-pill px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-[#1E3A8A] text-white transition';
+                    }
+                } else {
+                    if (viewEl) viewEl.style.display = 'none';
+                    if (navBtn) {
+                        navBtn.className = 'nav-segment-btn flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold transition-all text-blue-100 hover:bg-blue-800/70';
+                    }
+                    if (pillBtn) {
+                        pillBtn.className = 'quick-pill px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+                    }
+                }
+            });
+
+            // Redibujar canvas si se entra a Independientes
+            if (segmentId === 'freelancer') {
+                updateFreelancerView();
+            }
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // =====================================================================
+        // 3. NOTIFICACIONES FLOTANTES (TOASTS) Y CONTROL DE RED (ONLINE/OFFLINE)
+        // =====================================================================
+        function showToast(title, message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const styles = {
+                success: 'bg-slate-900 border-[#059669] text-white',
+                warning: 'bg-amber-950 border-[#D97706] text-white',
+                info: 'bg-[#1E3A8A] border-blue-300 text-white'
+            };
+            const icons = {
+                success: 'fa-circle-check text-emerald-400',
+                warning: 'fa-clock text-amber-400',
+                info: 'fa-bell text-blue-300'
+            };
+
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto border-l-4 ${styles[type]} p-4 rounded-2xl shadow-2xl flex items-start gap-3 transition-all`;
+            el.innerHTML = `
+                <i class="fa-solid ${icons[type]} text-lg mt-0.5"></i>
+                <div class="flex-1 text-xs">
+                    <strong class="block text-sm font-extrabold">${title}</strong>
+                    <span class="text-slate-200">${message}</span>
+                </div>
+            `;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 4000);
+        }
+
+        function toggleNetworkStatus() {
+            isOnline = !isOnline;
+            const banner = document.getElementById('global-offline-banner');
+            const deskBtn = document.getElementById('net-btn-desktop');
+            const mobBtn = document.getElementById('net-btn-mobile');
+            const seniorToggle = document.getElementById('senior-offline-toggle');
+
+            if (isOnline) {
+                banner.style.display = 'none';
+                deskBtn.className = 'flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 hover:bg-emerald-500/30 transition shadow-sm';
+                deskBtn.innerHTML = '<span class="text-sm">🟢</span><span>En línea (Simular caída)</span>';
+                mobBtn.className = 'lg:hidden flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-extrabold bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 transition';
+                mobBtn.innerHTML = '<span>🟢</span><span>En línea</span>';
+                if (seniorToggle) seniorToggle.textContent = '📡 Simular sin conexión';
+
+                // Procesar operaciones pendientes automáticamente
+                let synced = 0;
+                seniorPayments.forEach(p => {
+                    if (p.status === 'PENDIENTE') {
+                        p.status = 'PAGADO';
+                        seniorAccountBalance -= p.amount;
+                        synced++;
+                    }
+                });
+                studentReceipts.forEach(r => {
+                    if (r.status === 'PENDIENTE') {
+                        r.status = 'PAGADO';
+                        studentBalance -= r.amount;
+                        synced++;
+                    }
+                });
+
+                updateStudentBalanceUI();
+                renderStudentReceipts();
+                renderSeniorPayments();
+
+                if (synced > 0) {
+                    showToast('🟢 Conexión Restablecida', `Se completaron ${synced} pago(s) pendiente(s) automáticamente.`, 'success');
+                    if (activeSegment === 'senior') {
+                        speakSeniorMessage(`Volvió el internet. Tus ${synced} pagos pendientes ya están pagados y confirmados.`);
+                    }
+                } else {
+                    showToast('🟢 En línea', 'Conexión a internet activa en ConectaPay.', 'success');
+                }
+            } else {
+                banner.style.display = 'flex';
+                deskBtn.className = 'flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-extrabold bg-amber-500/25 text-amber-200 border border-amber-400 transition shadow-sm';
+                deskBtn.innerHTML = '<span class="text-sm">🔴</span><span>Sin conexión (Activa)</span>';
+                mobBtn.className = 'lg:hidden flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-extrabold bg-amber-500/25 text-amber-200 border border-amber-400 transition';
+                mobBtn.innerHTML = '<span>🔴</span><span>Sin conexión</span>';
+                if (seniorToggle) seniorToggle.textContent = '🟢 Restablecer conexión';
+
+                showToast('🔴 Sin Conexión Simulada', 'Los pagos que hagas ahora quedarán PENDIENTES hasta reconectar.', 'warning');
+            }
+        }
+
+        // =====================================================================
+        // 4. LÓGICA SEGMENTO 1: ESTUDIANTES UNIVERSITARIOS
+        // =====================================================================
+        function updateStudentBalanceUI() {
+            document.getElementById('student-balance-display').textContent = `$${studentBalance.toFixed(2)}`;
+        }
+
+        function changeSplitMode(mode) {
+            currentSplitMode = mode;
+            const btnEqual = document.getElementById('btn-mode-equal');
+            const btnCustom = document.getElementById('btn-mode-custom');
+            if (mode === 'equal') {
+                btnEqual.className = 'px-3.5 py-1.5 rounded-lg bg-white text-[#1E3A8A] shadow-sm transition';
+                btnCustom.className = 'px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+            } else {
+                btnCustom.className = 'px-3.5 py-1.5 rounded-lg bg-white text-[#1E3A8A] shadow-sm transition';
+                btnEqual.className = 'px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+            }
+            recalculateGroupSplit();
+        }
+
+        function addStudentContact() {
+            const input = document.getElementById('add-contact-input');
+            const name = input.value.trim();
+            if (!name) return;
+            studentContacts.push({
+                id: Date.now(),
+                name: name,
+                selected: true,
+                amount: 0,
+                isSelf: false
+            });
+            input.value = '';
+            recalculateGroupSplit();
+        }
+
+        function toggleStudentContact(id) {
+            const c = studentContacts.find(item => item.id === id);
+            if (c) {
+                c.selected = !c.selected;
+                recalculateGroupSplit();
+            }
+        }
+
+        function onCustomContactAmountChange(id, val) {
+            const c = studentContacts.find(item => item.id === id);
+            if (c) {
+                c.amount = parseFloat(val) || 0;
+                updateSplitValidation();
+            }
+        }
+
+        function recalculateGroupSplit() {
+            const total = parseFloat(document.getElementById('split-total-amount').value) || 0;
+            const selected = studentContacts.filter(c => c.selected);
+            document.getElementById('group-selected-count').textContent = selected.length;
+
+            if (currentSplitMode === 'equal' && selected.length > 0) {
+                const baseShare = +(total / selected.length).toFixed(2);
+                selected.forEach((c, index) => {
+                    if (index === selected.length - 1) {
+                        const prev = baseShare * (selected.length - 1);
+                        c.amount = +(total - prev).toFixed(2);
+                    } else {
+                        c.amount = baseShare;
+                    }
+                });
+            }
+            renderStudentContacts();
+            updateSplitValidation();
+        }
+
+        function renderStudentContacts() {
+            const container = document.getElementById('student-contacts-list');
+            container.innerHTML = studentContacts.map(c => `
+                <div class="flex items-center justify-between p-2.5 rounded-2xl border ${c.selected ? 'bg-blue-50/60 border-blue-200' : 'bg-slate-50 border-slate-200 opacity-60'}">
+                    <label class="flex items-center gap-2.5 cursor-pointer flex-1">
+                        <input type="checkbox" ${c.selected ? 'checked' : ''} onchange="toggleStudentContact(${c.id})" class="w-4 h-4 accent-[#1E3A8A] rounded">
+                        <span class="w-8 h-8 rounded-full bg-[#1E3A8A] text-white text-xs font-extrabold flex items-center justify-center">
+                            ${c.name.charAt(0).toUpperCase()}
+                        </span>
+                        <span class="text-sm font-bold text-slate-800">${c.name}</span>
+                    </label>
+                    <div class="flex items-center gap-1">
+                        <span class="text-xs font-extrabold text-slate-500">$</span>
+                        <input type="number" step="0.50" value="${c.selected ? c.amount.toFixed(2) : '0.00'}"
+                            ${currentSplitMode === 'equal' || !c.selected ? 'readonly' : ''}
+                            oninput="onCustomContactAmountChange(${c.id}, this.value)"
+                            class="w-20 px-2 py-1 text-right rounded-lg text-sm font-extrabold ${currentSplitMode === 'custom' && c.selected ? 'bg-white border border-[#1E3A8A] text-slate-900' : 'bg-transparent text-slate-900'} outline-none">
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateSplitValidation() {
+            const total = parseFloat(document.getElementById('split-total-amount').value) || 0;
+            const sum = studentContacts.filter(c => c.selected).reduce((acc, c) => acc + c.amount, 0);
+            document.getElementById('split-sum-label').textContent = `$${sum.toFixed(2)}`;
+            const alertEl = document.getElementById('split-mismatch-alert');
+            alertEl.style.display = Math.abs(total - sum) > 0.05 ? 'block' : 'none';
+        }
+
+        function createGroupCharge() {
+            const title = document.getElementById('split-expense-name').value.trim() || 'Cuenta grupal';
+            const total = parseFloat(document.getElementById('split-total-amount').value) || 0;
+            const debtors = studentContacts.filter(c => c.selected && !c.isSelf && c.amount > 0);
+
+            if (debtors.length === 0) {
+                showToast('Selecciona contactos', 'Marca al menos un compañero para enviar la solicitud.', 'warning');
+                return;
+            }
+
+            studentGroups.unshift({
+                id: Date.now(),
+                title: title,
+                total: total,
+                members: debtors.map(d => ({ name: d.name, amount: d.amount, paid: false }))
+            });
+
+            renderStudentGroups();
+            showToast('Solicitudes Enviadas', `Se notificó por App y WhatsApp a ${debtors.length} contacto(s) por "${title}".`, 'success');
+        }
+
+        function markMemberPaid(groupId, memberIndex) {
+            const group = studentGroups.find(g => g.id === groupId);
+            if (!group) return;
+            const member = group.members[memberIndex];
+            if (member && !member.paid) {
+                member.paid = true;
+                studentBalance += member.amount;
+                updateStudentBalanceUI();
+
+                studentReceipts.unshift({
+                    id: 'CP-' + Math.floor(100000 + Math.random() * 900000),
+                    recipient: `${member.name} (Pago recibido)`,
+                    amount: member.amount,
+                    method: `Grupo: ${group.title}`,
+                    date: 'Ahora mismo',
+                    status: 'PAGADO'
+                });
+                renderStudentGroups();
+                renderStudentReceipts();
+                showToast('¡Pago de Grupo Recibido!', `${member.name} pagó su parte de $${member.amount.toFixed(2)}.`, 'success');
+            }
+        }
+
+        function sendMemberReminder(name, amount, title) {
+            showToast('Recordatorio Enviado', `Se envió un aviso amistoso a ${name} por $${amount.toFixed(2)} (${title}).`, 'info');
+        }
+
+        function renderStudentGroups() {
+            const container = document.getElementById('student-groups-history');
+            container.innerHTML = studentGroups.map(g => {
+                const paidCount = g.members.filter(m => m.paid).length;
+                return `
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <div>
+                            <strong class="text-sm font-extrabold text-slate-900">${g.title}</strong>
+                            <span class="block text-xs text-slate-500">Total dividido: $${g.total.toFixed(2)}</span>
+                        </div>
+                        <span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${paidCount === g.members.length ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                            ${paidCount}/${g.members.length} pagados
+                        </span>
+                    </div>
+                    <div class="space-y-2 mt-2.5">
+                        ${g.members.map((m, idx) => `
+                            <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-slate-200 text-xs">
+                                <span class="font-bold text-slate-800">${m.name}: <strong class="text-[#1E3A8A]">$${m.amount.toFixed(2)}</strong></span>
+                                ${m.paid
+                                    ? `<span class="text-[#059669] font-extrabold">✅ Pagado</span>`
+                                    : `<div class="flex gap-1.5">
+                                        <button type="button" onclick="sendMemberReminder('${m.name}', ${m.amount}, '${g.title}')" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-2.5 py-1 rounded-lg transition">Enviar recordatorio</button>
+                                        <button type="button" onclick="markMemberPaid(${g.id}, ${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold px-2.5 py-1 rounded-lg transition">Marcar pagado</button>
+                                       </div>`
+                                }
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        // --- QR y Comprobantes ---
+        function openQrModal() {
+            document.getElementById('modal-qr').style.display = 'flex';
+        }
+        function closeQrModal() {
+            document.getElementById('modal-qr').style.display = 'none';
+        }
+        function onQrPresetChange() {
+            const val = document.getElementById('qr-preset-select').value;
+            const amount = parseFloat(val.split('|')[1]);
+            if (amount > 0) {
+                document.getElementById('qr-amount-input').value = amount.toFixed(2);
+            } else {
+                document.getElementById('qr-amount-input').value = '';
+                document.getElementById('qr-amount-input').focus();
+            }
+        }
+        function executeQrPayment() {
+            const val = document.getElementById('qr-preset-select').value;
+            const recipient = val.split('|')[0];
+            const amount = parseFloat(document.getElementById('qr-amount-input').value) || 0;
+
+            if (amount <= 0 || amount > studentBalance) {
+                showToast('Monto no válido', 'Verifica que el monto sea mayor a $0 y no supere tu saldo.', 'warning');
+                return;
+            }
+
+            const status = isOnline ? 'PAGADO' : 'PENDIENTE';
+            if (isOnline) {
+                studentBalance -= amount;
+                updateStudentBalanceUI();
+            }
+
+            const receipt = {
+                id: 'CP-' + Math.floor(100000 + Math.random() * 900000),
+                recipient: recipient,
+                amount: amount,
+                method: 'Pago con Código QR',
+                date: 'Hoy, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                status: status
+            };
+
+            studentReceipts.unshift(receipt);
+            renderStudentReceipts();
+            closeQrModal();
+            openReceiptModal(receipt);
+
+            if (studentBalance < 50 && document.getElementById('pref-low').checked) {
+                showToast('⚠️ Alerta de Saldo Bajo', `Tu saldo universitario es de $${studentBalance.toFixed(2)}.`, 'warning');
+            }
+        }
+
+        function renderStudentReceipts() {
+            const container = document.getElementById('student-receipts-container');
+            container.innerHTML = studentReceipts.map((r, i) => `
+                <div onclick="openReceiptByIndex(${i})" class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200 cursor-pointer transition">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl ${r.status === 'PAGADO' ? 'bg-emerald-100 text-[#059669]' : 'bg-amber-100 text-[#D97706]'} flex items-center justify-center font-bold">
+                            <i class="fa-solid ${r.status === 'PAGADO' ? 'fa-check' : 'fa-clock'}"></i>
+                        </div>
+                        <div>
+                            <strong class="text-sm font-extrabold text-slate-900 block">${r.recipient}</strong>
+                            <span class="text-xs text-slate-500">${r.method} • ${r.date}</span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <strong class="text-sm font-extrabold text-slate-900 block">$${r.amount.toFixed(2)}</strong>
+                        <span class="text-[0.65rem] font-extrabold uppercase ${r.status === 'PAGADO' ? 'text-[#059669]' : 'text-[#D97706]'}">${r.status}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openReceiptByIndex(idx) {
+            openReceiptModal(studentReceipts[idx]);
+        }
+
+        function openReceiptModal(receipt) {
+            const badge = document.getElementById('receipt-status-badge');
+            if (receipt.status === 'PAGADO') {
+                badge.className = 'inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 mb-2';
+                badge.textContent = '✅ PAGADO Y CONFIRMADO';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 mb-2';
+                badge.textContent = '⏳ PENDIENTE (Esperando conexión)';
+            }
+
+            document.getElementById('receipt-amount-big').textContent = `$${receipt.amount.toFixed(2)}`;
+            document.getElementById('receipt-recipient-name').textContent = receipt.recipient;
+            document.getElementById('receipt-amount-row').textContent = `$${receipt.amount.toFixed(2)}`;
+            document.getElementById('receipt-method-row').textContent = receipt.method;
+            document.getElementById('receipt-date-row').textContent = receipt.date;
+            document.getElementById('receipt-id-row').textContent = receipt.id;
+            document.getElementById('modal-receipt').style.display = 'flex';
+        }
+
+        function closeReceiptModal() {
+            document.getElementById('modal-receipt').style.display = 'none';
+        }
+
+        function shareReceiptAction() {
+            const rec = document.getElementById('receipt-recipient-name').textContent;
+            const amt = document.getElementById('receipt-amount-big').textContent;
+            showToast('Comprobante Listo', `Recibo de ${amt} para ${rec} copiado para compartir.`, 'success');
+        }
+
+        function togglePreference(label, isChecked) {
+            showToast(
+                isChecked ? 'Notificación Activada' : 'Notificación Silenciada',
+                `${label}: ${isChecked ? 'Activa' : 'Desactivada'}.`,
+                'info'
+            );
+        }
+
+        function testStudentToast() {
+            showToast('🔔 Vista Previa de Notificación', 'Confirmación: Pagaste $12.50 a Cafetería Campus Central.', 'success');
+        }
+
+        // =====================================================================
+        // 5. LÓGICA SEGMENTO 2: TRABAJADORES INDEPENDIENTES
+        // =====================================================================
+        function updateFreelancerView() {
+            const totalIncome = freelancerDeposits.reduce((acc, d) => acc + d.amount, 0);
+            const totalExpense = freelancerExpenses.reduce((acc, e) => acc + e.amount, 0);
+            const netBalance = totalIncome - totalExpense;
+            const currentSavings = Math.max(0, netBalance * 0.33); // Ahorro acumulado reservado
+            const savingsPct = Math.min(100, Math.round((currentSavings / monthlySavingsGoal) * 100));
+
+            document.getElementById('kpi-net-balance').textContent = `$${netBalance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            document.getElementById('kpi-total-income').textContent = `$${totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            document.getElementById('kpi-deposit-count').textContent = `${freelancerDeposits.length} depósitos de clientes`;
+            document.getElementById('kpi-total-expense').textContent = `$${totalExpense.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            const expRatio = totalIncome > 0 ? ((totalExpense / totalIncome) * 100).toFixed(1) : '0.0';
+            document.getElementById('kpi-expense-ratio').textContent = `${expRatio}% de los ingresos`;
+
+            document.getElementById('kpi-savings-pct').textContent = `${savingsPct}%`;
+            document.getElementById('kpi-savings-amount').innerHTML = `$${currentSavings.toFixed(2)} <span class="text-xs font-normal text-slate-400">/ $${monthlySavingsGoal.toFixed(0)}</span>`;
+            document.getElementById('kpi-savings-bar').style.width = `${savingsPct}%`;
+
+            renderFreelancerDeposits();
+            drawFreelancerCanvasChart(totalExpense);
+            renderFreelancerCategoriesList(totalExpense);
+            renderFreelancerSmartAlerts(totalIncome, totalExpense);
+        }
+
+        function renderFreelancerDeposits() {
+            const query = (document.getElementById('freelancer-search').value || '').toLowerCase();
+            const tbody = document.getElementById('freelancer-deposits-tbody');
+            const filtered = freelancerDeposits.filter(d =>
+                d.sender.toLowerCase().includes(query) || d.concept.toLowerCase().includes(query)
+            );
+
+            tbody.innerHTML = filtered.map(d => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-2 font-extrabold text-slate-900">${d.sender}</td>
+                    <td class="py-3 px-2 text-slate-600 text-xs">${d.concept}</td>
+                    <td class="py-3 px-2 text-slate-500 text-xs">${d.date}</td>
+                    <td class="py-3 px-2 text-right font-extrabold text-[#059669]">+$${d.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+                    <td class="py-3 px-2 text-center">
+                        <span class="bg-emerald-100 text-emerald-800 text-[0.65rem] font-extrabold px-2.5 py-0.5 rounded-full uppercase">${d.status}</span>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function drawFreelancerCanvasChart(totalExpense) {
+            const canvas = document.getElementById('freelancer-expense-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = 95;
+            const innerRadius = 56;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (totalExpense <= 0) return;
+
+            let startAngle = -0.5 * Math.PI;
+            freelancerExpenses.forEach(item => {
+                const sliceAngle = (item.amount / totalExpense) * 2 * Math.PI;
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, startAngle + sliceAngle);
+                ctx.closePath();
+                ctx.fillStyle = item.color;
+                ctx.fill();
+                startAngle += sliceAngle;
+            });
+
+            // Agujero central para efecto Donut
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, innerRadius, 0, 2 * Math.PI);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+
+            // Texto central
+            ctx.fillStyle = '#64748B';
+            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('TOTAL GASTOS', centerX, centerY - 6);
+
+            ctx.fillStyle = '#0F172A';
+            ctx.font = '800 18px Lexend, sans-serif';
+            ctx.fillText(`$${totalExpense.toFixed(0)}`, centerX, centerY + 15);
+        }
+
+        function renderFreelancerCategoriesList(totalExpense) {
+            const container = document.getElementById('freelancer-categories-list');
+            container.innerHTML = freelancerExpenses.map(item => {
+                const pct = totalExpense > 0 ? ((item.amount / totalExpense) * 100).toFixed(1) : 0;
+                return `
+                <div class="space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-extrabold text-slate-800 flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full inline-block" style="background-color: ${item.color}"></span>
+                            ${item.category}
+                        </span>
+                        <span class="font-bold text-slate-600">$${item.amount.toFixed(2)} (${pct}%)</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div class="h-full rounded-full transition-all duration-500" style="width: ${pct}%; background-color: ${item.color}"></div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderFreelancerSmartAlerts(totalIncome, totalExpense) {
+            const container = document.getElementById('freelancer-alerts-container');
+            const alerts = [];
+
+            const food = freelancerExpenses.find(e => e.category === 'Comida')?.amount || 0;
+            const entertainment = freelancerExpenses.find(e => e.category === 'Entretenimiento')?.amount || 0;
+            const lifestylePct = totalIncome > 0 ? (((food + entertainment) / totalIncome) * 100) : 0;
+            const savingsRate = totalIncome > 0 ? (((totalIncome - totalExpense) / totalIncome) * 100) : 0;
+
+            if (lifestylePct > 25) {
+                alerts.push({
+                    type: 'warning',
+                    icon: 'fa-triangle-exclamation text-[#D97706]',
+                    bg: 'bg-amber-50 border-amber-300',
+                    title: `Alerta de Consumo: Comida y Entretenimiento representan el ${lifestylePct.toFixed(1)}% de tus ingresos`,
+                    text: `Superaste el umbral recomendado del 25%. Reducir en $75 tus pedidos de comida te permitiría alcanzar tu meta de ahorro mensual antes de fin de mes.`
+                });
+            } else {
+                alerts.push({
+                    type: 'info',
+                    icon: 'fa-utensils text-[#1E3A8A]',
+                    bg: 'bg-blue-50 border-blue-200',
+                    title: `Gastos variables controlados (${lifestylePct.toFixed(1)}% de tus ingresos)`,
+                    text: `Mantienes un excelente equilibrio entre Comida ($${food.toFixed(2)}) y Entretenimiento ($${entertainment.toFixed(2)}).`
+                });
+            }
+
+            if (savingsRate >= 20) {
+                alerts.push({
+                    type: 'success',
+                    icon: 'fa-trophy text-[#059669]',
+                    bg: 'bg-emerald-50 border-emerald-300',
+                    title: `¡Excelente capacidad de ahorro (${savingsRate.toFixed(0)}% disponible)!`,
+                    text: `Como trabajador independiente, te sugerimos apartar $${(totalIncome * 0.15).toFixed(2)} (15%) para previsión tributaria y mover el excedente a tu fondo de emergencia.`
+                });
+            } else {
+                alerts.push({
+                    type: 'danger',
+                    icon: 'fa-piggy-bank text-rose-600',
+                    bg: 'bg-rose-50 border-rose-300',
+                    title: `Atención: Margen de ahorro por debajo del 20% (${savingsRate.toFixed(0)}%)`,
+                    text: `Tus gastos actuales están muy cerca de tus depósitos recibidos. Evita compras no esenciales esta semana.`
+                });
+            }
+
+            container.innerHTML = alerts.map(a => `
+                <div class="p-4 rounded-2xl border ${a.bg} flex items-start gap-3.5">
+                    <i class="fa-solid ${a.icon} text-xl mt-0.5"></i>
+                    <div>
+                        <strong class="text-sm font-extrabold text-slate-900 block">${a.title}</strong>
+                        <p class="text-xs text-slate-700 mt-1 leading-relaxed">${a.text}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openDepositModal() { document.getElementById('modal-deposit').style.display = 'flex'; }
+        function closeDepositModal() { document.getElementById('modal-deposit').style.display = 'none'; }
+        function saveNewDeposit() {
+            const sender = document.getElementById('dep-client-input').value.trim() || 'Cliente Nuevo';
+            const concept = document.getElementById('dep-concept-input').value.trim() || 'Servicios Profesionales';
+            const amount = parseFloat(document.getElementById('dep-amount-input').value) || 0;
+            if (amount <= 0) return;
+
+            freelancerDeposits.unshift({
+                id: Date.now(),
+                sender: sender,
+                concept: concept,
+                amount: amount,
+                date: 'Hoy, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                status: 'Recibido'
+            });
+            closeDepositModal();
+            updateFreelancerView();
+            showToast('Depósito Registrado', `Se acreditaron +$${amount.toFixed(2)} de ${sender}.`, 'success');
+        }
+
+        function openExpenseModal() { document.getElementById('modal-expense').style.display = 'flex'; }
+        function closeExpenseModal() { document.getElementById('modal-expense').style.display = 'none'; }
+        function saveNewExpense() {
+            const category = document.getElementById('exp-category-select').value;
+            const amount = parseFloat(document.getElementById('exp-amount-input').value) || 0;
+            if (amount <= 0) return;
+
+            const found = freelancerExpenses.find(e => e.category === category);
+            if (found) {
+                found.amount += amount;
+            }
+            closeExpenseModal();
+            updateFreelancerView();
+            showToast('Gasto Agregado', `Se sumaron $${amount.toFixed(2)} en la categoría ${category}.`, 'info');
+        }
+
+        // =====================================================================
+        // 6. LÓGICA SEGMENTO 3: ADULTOS CON POCA EXPERIENCIA DIGITAL
+        // =====================================================================
+        function setGlobalFontScale(sizePx, clickedBtn) {
+            document.documentElement.style.setProperty('--font-scale', sizePx);
+            document.querySelectorAll('.scale-selector-btn').forEach(btn => {
+                btn.className = 'scale-selector-btn px-5 py-3 rounded-2xl font-extrabold border-2 border-slate-300 bg-white text-slate-900 hover:border-[#1E3A8A] text-base transition';
+            });
+            if (clickedBtn) {
+                clickedBtn.className = 'scale-selector-btn px-5 py-3 rounded-2xl font-extrabold border-2 border-[#1E3A8A] bg-[#1E3A8A] text-white text-base transition';
+            }
+            showToast('Tamaño de Texto Ajustado', 'La pantalla se adaptó para una lectura más clara.', 'info');
+        }
+
+        // --- Wizard Guiado de 3 Pasos ---
+        function renderSeniorWizard() {
+            const badge = document.getElementById('senior-wizard-badge');
+            const bar = document.getElementById('senior-wizard-progress');
+            const body = document.getElementById('senior-wizard-body');
+
+            badge.textContent = `Paso ${seniorWizardStep} de 3`;
+            bar.style.width = `${(seniorWizardStep / 3) * 100}%`;
+
+            if (seniorWizardStep === 1) {
+                body.innerHTML = `
+                    <h3 class="text-xl font-display font-extrabold text-slate-900 mb-2">Paso 1: Confirma tu nombre y teléfono</h3>
+                    <p class="text-slate-600 text-base mb-4">Revisa que tus datos personales estén correctos para proteger tu cuenta ConectaPay.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                            <span class="text-xs font-extrabold uppercase text-slate-500">Tu Nombre</span>
+                            <strong class="block text-lg font-extrabold text-slate-900 mt-1">Don Alberto Ramírez</strong>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                            <span class="text-xs font-extrabold uppercase text-slate-500">Teléfono Vinculado</span>
+                            <strong class="block text-lg font-extrabold text-slate-900 mt-1">+51 987 654 321</strong>
+                        </div>
+                    </div>
+                    <div class="flex justify-end">
+                        <button type="button" onclick="seniorWizardStep = 2; renderSeniorWizard();"
+                            class="bg-[#1E3A8A] hover:bg-blue-800 text-white font-extrabold px-6 py-3.5 rounded-2xl text-base shadow transition">
+                            Mis datos están bien, Siguiente ➔
+                        </button>
+                    </div>
+                `;
+            } else if (seniorWizardStep === 2) {
+                body.innerHTML = `
+                    <h3 class="text-xl font-display font-extrabold text-slate-900 mb-2">Paso 2: Elige tus contactos de confianza</h3>
+                    <p class="text-slate-600 text-base mb-4">Selecciona a la persona de confianza a quien le envías dinero con más frecuencia.</p>
+                    <select onchange="seniorTrustedContact = this.value" class="w-full p-4 rounded-2xl border-2 border-slate-300 text-base font-extrabold text-slate-900 mb-5 bg-white">
+                        <option value="Hija - María" ${seniorTrustedContact === 'Hija - María' ? 'selected' : ''}>Hija - María</option>
+                        <option value="Hijo - Carlos" ${seniorTrustedContact === 'Hijo - Carlos' ? 'selected' : ''}>Hijo - Carlos</option>
+                        <option value="Farmacia Salud" ${seniorTrustedContact === 'Farmacia Salud' ? 'selected' : ''}>Farmacia Salud</option>
+                    </select>
+                    <div class="flex flex-wrap justify-between gap-3">
+                        <button type="button" onclick="seniorWizardStep = 1; renderSeniorWizard();"
+                            class="bg-slate-200 hover:bg-slate-300 text-slate-900 font-extrabold px-5 py-3.5 rounded-2xl text-base">
+                            ← Paso Anterior
+                        </button>
+                        <button type="button" onclick="seniorWizardStep = 3; renderSeniorWizard();"
+                            class="bg-[#1E3A8A] hover:bg-blue-800 text-white font-extrabold px-6 py-3.5 rounded-2xl text-base shadow">
+                            Guardar y Continuar ➔
+                        </button>
+                    </div>
+                `;
+            } else {
+                body.innerHTML = `
+                    <h3 class="text-xl font-display font-extrabold text-slate-900 mb-2">Paso 3: Límite máximo de seguridad por pago</h3>
+                    <p class="text-slate-600 text-base mb-4">Elige el monto máximo permitido en un solo envío para evitar errores.</p>
+                    <div class="grid grid-cols-3 gap-3 mb-5">
+                        <button type="button" onclick="seniorMaxLimit = 200; renderSeniorWizard();" class="p-4 rounded-2xl border-2 font-extrabold text-lg ${seniorMaxLimit === 200 ? 'border-[#1E3A8A] bg-blue-50 text-[#1E3A8A]' : 'border-slate-300'}">$200</button>
+                        <button type="button" onclick="seniorMaxLimit = 300; renderSeniorWizard();" class="p-4 rounded-2xl border-2 font-extrabold text-lg ${seniorMaxLimit === 300 ? 'border-[#1E3A8A] bg-blue-50 text-[#1E3A8A]' : 'border-slate-300'}">$300</button>
+                        <button type="button" onclick="seniorMaxLimit = 500; renderSeniorWizard();" class="p-4 rounded-2xl border-2 font-extrabold text-lg ${seniorMaxLimit === 500 ? 'border-[#1E3A8A] bg-blue-50 text-[#1E3A8A]' : 'border-slate-300'}">$500</button>
+                    </div>
+                    <div class="flex flex-wrap justify-between gap-3">
+                        <button type="button" onclick="seniorWizardStep = 2; renderSeniorWizard();"
+                            class="bg-slate-200 hover:bg-slate-300 text-slate-900 font-extrabold px-5 py-3.5 rounded-2xl text-base">
+                            ← Paso Anterior
+                        </button>
+                        <button type="button" onclick="completeSeniorWizard()"
+                            class="bg-[#059669] hover:bg-emerald-700 text-white font-extrabold px-6 py-3.5 rounded-2xl text-base shadow">
+                            ✅ Finalizar Configuración
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        function completeSeniorWizard() {
+            document.getElementById('senior-trusted-display').textContent = seniorTrustedContact;
+            const body = document.getElementById('senior-wizard-body');
+            body.innerHTML = `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-emerald-50 p-4 rounded-2xl border-2 border-emerald-400">
+                    <div class="flex items-center gap-3.5">
+                        <span class="text-3xl">🛡️</span>
+                        <div>
+                            <strong class="text-lg font-extrabold text-emerald-950 block">Cuenta Configurada y Protegida</strong>
+                            <span class="text-sm font-semibold text-emerald-800">Contacto: ${seniorTrustedContact} • Límite por envío: $${seniorMaxLimit}</span>
+                        </div>
+                    </div>
+                    <button type="button" onclick="seniorWizardStep = 1; renderSeniorWizard();" class="text-sm font-extrabold text-[#1E3A8A] underline">
+                        Editar configuración
+                    </button>
+                </div>
+            `;
+            speakSeniorMessage('Tu cuenta ConectaPay está configurada y protegida.');
+            showToast('Cuenta Configurada y Protegida', 'Tus ajustes de seguridad están activos.', 'success');
+        }
+
+        // --- Voz Multimodal (SpeechSynthesis + SpeechRecognition) ---
+        function speakSeniorMessage(text) {
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.lang = 'es-ES';
+                    utterance.rate = 0.95;
+                    window.speechSynthesis.speak(utterance);
+                }
+            } catch (err) {
+                console.warn('Síntesis de voz no disponible en este navegador:', err);
+            }
+        }
+
+        function startSeniorVoiceRecognition() {
+            const feedback = document.getElementById('senior-voice-feedback');
+            const micBtn = document.getElementById('senior-mic-button');
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+            if (!SpeechRecognition) {
+                feedback.innerHTML = `<span class="text-amber-800">Tu navegador no admite micrófono directo. Usa los botones de comandos rápidos de abajo para probar la voz.</span>`;
+                speakSeniorMessage('Usa los botones de comandos rápidos de abajo para probar el asistente.');
+                return;
+            }
+
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'es-ES';
+            recognition.interimResults = false;
+
+            recognition.onstart = () => {
+                micBtn.classList.add('mic-listening');
+                feedback.innerHTML = `<span class="text-rose-700 font-extrabold">🎙️ Escuchando... Di por ejemplo: "Consultar mi saldo" o "Pagar 50 a María"</span>`;
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                handleVoiceCommand(transcript);
+            };
+
+            recognition.onerror = () => {
+                micBtn.classList.remove('mic-listening');
+                feedback.innerHTML = `<span class="text-slate-700">No se detectó audio. Puedes tocar cualquiera de los botones de ejemplo de abajo.</span>`;
+            };
+
+            recognition.onend = () => {
+                micBtn.classList.remove('mic-listening');
+            };
+
+            recognition.start();
+        }
+
+        function handleVoiceCommand(spokenText) {
+            const feedback = document.getElementById('senior-voice-feedback');
+            const lower = spokenText.toLowerCase();
+            feedback.innerHTML = `<div class="text-xs uppercase font-bold text-slate-500">Dijiste:</div><div class="text-lg font-extrabold text-[#1E3A8A] mb-2">"${spokenText}"</div>`;
+
+            if (lower.includes('saldo') || lower.includes('dinero')) {
+                const reply = `Tu saldo disponible en ConectaPay es de ${seniorAccountBalance.toFixed(2)} dólares.`;
+                feedback.innerHTML += `<div class="p-3 rounded-xl bg-emerald-100 text-emerald-950 font-bold">🔊 ${reply}</div>`;
+                speakSeniorMessage(reply);
+            } else if (lower.includes('maría') || lower.includes('maria') || lower.includes('50')) {
+                document.getElementById('senior-send-recipient').value = 'Hija - María';
+                document.getElementById('senior-send-amount').value = '50.00';
+                submitSeniorTransfer();
+            } else if (lower.includes('luz')) {
+                document.getElementById('senior-send-recipient').value = 'Recibo de Luz';
+                document.getElementById('senior-send-amount').value = '45.00';
+                submitSeniorTransfer();
+            } else if (lower.includes('estado') || lower.includes('pagos')) {
+                const pendingCount = seniorPayments.filter(p => p.status === 'PENDIENTE').length;
+                const reply = pendingCount > 0
+                    ? `Tienes ${pendingCount} pago pendiente esperando conexión a internet.`
+                    : `Todos tus pagos están pagados y confirmados.`;
+                feedback.innerHTML += `<div class="p-3 rounded-xl bg-blue-100 text-blue-950 font-bold">🔊 ${reply}</div>`;
+                speakSeniorMessage(reply);
+            } else if (lower.includes('grande')) {
+                setGlobalFontScale('22px', null);
+                const reply = 'He cambiado el texto a tamaño muy grande.';
+                feedback.innerHTML += `<div class="p-3 rounded-xl bg-blue-100 text-blue-950 font-bold">🔊 ${reply}</div>`;
+                speakSeniorMessage(reply);
+            } else {
+                const reply = 'Comando recibido. Prueba decir: Consultar mi saldo, Pagar 50 a María, o Ver estado de mis pagos.';
+                feedback.innerHTML += `<div class="p-3 rounded-xl bg-slate-200 text-slate-900 font-bold">🔊 ${reply}</div>`;
+                speakSeniorMessage(reply);
+            }
+        }
+
+        // --- Envío Sencillo y Estado Claro (PAGADO / PENDIENTE) ---
+        function submitSeniorTransfer() {
+            const recipient = document.getElementById('senior-send-recipient').value;
+            const amount = parseFloat(document.getElementById('senior-send-amount').value) || 0;
+            const feedback = document.getElementById('senior-voice-feedback');
+
+            if (amount <= 0) return;
+
+            if (amount > seniorMaxLimit) {
+                const msg = `Por seguridad, el monto supera tu límite diario de ${seniorMaxLimit} dólares.`;
+                feedback.innerHTML = `<div class="p-3 rounded-xl bg-amber-100 text-amber-950 font-bold">⚠️ ${msg}</div>`;
+                speakSeniorMessage(msg);
+                showToast('Límite de Seguridad', msg, 'warning');
+                return;
+            }
+
+            if (amount > seniorAccountBalance) {
+                const msg = 'No tienes saldo suficiente para realizar este envío.';
+                speakSeniorMessage(msg);
+                showToast('Saldo Insuficiente', msg, 'warning');
+                return;
+            }
+
+            const status = isOnline ? 'PAGADO' : 'PENDIENTE';
+            if (isOnline) {
+                seniorAccountBalance -= amount;
+            }
+
+            seniorPayments.unshift({
+                id: 'OP-' + Math.floor(100 + Math.random() * 900),
+                recipient: recipient,
+                amount: amount,
+                date: 'Hoy, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                status: status
+            });
+
+            renderSeniorPayments();
+
+            if (isOnline) {
+                const msg = `Listo. Enviaste ${amount} dólares a ${recipient}. Estado: Pagado y confirmado.`;
+                feedback.innerHTML = `<div class="p-3 rounded-xl bg-emerald-100 text-emerald-950 font-bold">✅ ${msg}</div>`;
+                speakSeniorMessage(msg);
+                showToast('✅ PAGADO Y CONFIRMADO', `Se enviaron $${amount.toFixed(2)} a ${recipient}.`, 'success');
+            } else {
+                const msg = `Tu dinero está seguro. Como no hay internet, tu pago de ${amount} dólares a ${recipient} quedó guardado como PENDIENTE y se enviará automáticamente apenas vuelva el internet.`;
+                feedback.innerHTML = `<div class="p-3 rounded-xl bg-amber-100 text-amber-950 font-bold">⏳ ${msg}</div>`;
+                speakSeniorMessage(msg);
+                showToast('⏳ PENDIENTE (Sin Conexión)', 'Se enviará automáticamente cuando vuelva internet.', 'warning');
+            }
+        }
+
+        function renderSeniorPayments() {
+            document.getElementById('senior-saldo-text').textContent = `$${seniorAccountBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+            const container = document.getElementById('senior-payments-status-list');
+
+            container.innerHTML = seniorPayments.map(p => {
+                const paid = p.status === 'PAGADO';
+                return `
+                <div class="p-4 rounded-2xl border-2 ${paid ? 'bg-emerald-50 border-emerald-400' : 'bg-amber-50 border-amber-400'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="space-y-1">
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${paid ? 'bg-[#059669] text-white' : 'bg-[#D97706] text-slate-950'}">
+                            ${paid ? '✅ PAGADO Y CONFIRMADO' : '⏳ PENDIENTE (Esperando conexión a internet)'}
+                        </div>
+                        <strong class="text-lg font-extrabold text-slate-900 block">${p.recipient}</strong>
+                        <span class="text-xs font-semibold text-slate-600 block">${p.date}</span>
+                        ${!paid ? `<span class="text-xs font-bold text-amber-900 block mt-1">Tu dinero está seguro. Se enviará automáticamente apenas vuelva el internet.</span>` : ''}
+                    </div>
+                    <div class="sm:text-right">
+                        <span class="text-2xl font-display font-extrabold text-slate-900">$${p.amount.toFixed(2)}</span>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        // =====================================================================
+        // 7. INICIALIZACIÓN AL CARGAR LA PÁGINA
+        // =====================================================================
+        window.onload = function () {
+            recalculateGroupSplit();
+            renderStudentGroups();
+            renderStudentReceipts();
+            updateFreelancerView();
+            renderSeniorWizard();
+            renderSeniorPayments();
+            switchSegment('student');
+        };
+    </script>
+</body>
+</html>
